@@ -22,26 +22,7 @@ const BOOKING_SELECT = `
 createServer(async (request, response) => {
   const url = new URL(request.url, 'http://localhost');
   if (request.method === 'GET' && url.pathname === '/api/rooms') {
-    const includeArchived = url.searchParams.get('includeArchived') === '1';
-    const sql = includeArchived
-      ? 'SELECT id, name, capacity, archived_at AS archivedAt FROM rooms ORDER BY id ASC'
-      : 'SELECT id, name, capacity, archived_at AS archivedAt FROM rooms WHERE archived_at IS NULL ORDER BY id ASC';
-    return send(response, 200, db.prepare(sql).all());
-  }
-  const archiveRoomMatch = url.pathname.match(/^\/api\/rooms\/(\d+)\/archive$/);
-  if (request.method === 'PATCH' && archiveRoomMatch) {
-    const id = Number(archiveRoomMatch[1]);
-    const now = new Date().toISOString();
-    const result = db
-      .prepare('UPDATE rooms SET archived_at = ? WHERE id = ? AND archived_at IS NULL')
-      .run(now, id);
-    if (result.changes === 0) {
-      return send(response, 404, {error: 'Không tìm thấy phòng đang hoạt động'});
-    }
-    const room = db
-      .prepare('SELECT id, name, capacity, archived_at AS archivedAt FROM rooms WHERE id = ?')
-      .get(id);
-    return send(response, 200, {ok: true, room});
+    return send(response, 200, db.prepare('SELECT * FROM rooms').all());
   }
   if (request.method === 'GET' && url.pathname === '/api/bookings') {
     const owner = url.searchParams.get('owner');
@@ -61,13 +42,6 @@ createServer(async (request, response) => {
     const {roomId, owner, title, date, startTime, endTime} = body || {};
     if (!roomId || !owner || !title || !date || !startTime || !endTime || endTime <= startTime) {
       return send(response, 400, {error: 'Thông tin chưa hợp lệ'});
-    }
-    const room = db.prepare('SELECT id, archived_at FROM rooms WHERE id = ?').get(roomId);
-    if (!room) {
-      return send(response, 404, {error: 'Không tìm thấy phòng'});
-    }
-    if (room.archived_at) {
-      return send(response, 409, {error: 'Phòng đã ngừng sử dụng, không thể đặt mới'});
     }
     const clash = db
       .prepare('SELECT id FROM bookings WHERE room_id = ? AND date = ? AND cancelled_at IS NULL AND start_time < ? AND end_time > ?')

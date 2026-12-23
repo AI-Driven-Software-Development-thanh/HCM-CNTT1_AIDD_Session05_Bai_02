@@ -1,15 +1,5 @@
 import {useEffect, useState} from 'react';
-
-const WEEKDAYS = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
-
-function formatDate(isoDate) {
-  const [year, month, day] = isoDate.split('-').map(Number);
-  const date = new Date(year, month - 1, day);
-  const weekday = WEEKDAYS[date.getDay()];
-  const dd = String(day).padStart(2, '0');
-  const mm = String(month).padStart(2, '0');
-  return `${weekday}, ${dd}/${mm}`;
-}
+import {formatDate} from './formatDate.js';
 
 export default function MyBookings({onBookRoom}) {
   const [bookings, setBookings] = useState([]);

@@ -4,23 +4,13 @@ import {fileURLToPath} from 'node:url';
 export const db = new DatabaseSync(fileURLToPath(new URL('./data.db', import.meta.url)));
 
 db.exec(`
-  CREATE TABLE IF NOT EXISTS rooms (
-    id INTEGER PRIMARY KEY,
-    name TEXT NOT NULL,
-    capacity INTEGER NOT NULL,
-    archived_at TEXT
-  );
+  CREATE TABLE IF NOT EXISTS rooms (id INTEGER PRIMARY KEY, name TEXT NOT NULL, capacity INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS bookings (
     id INTEGER PRIMARY KEY, room_id INTEGER NOT NULL REFERENCES rooms(id), owner TEXT NOT NULL,
     title TEXT NOT NULL, date TEXT NOT NULL, start_time TEXT NOT NULL, end_time TEXT NOT NULL,
     cancelled_at TEXT
   );
 `);
-
-const roomColumns = db.prepare('PRAGMA table_info(rooms)').all();
-if (!roomColumns.some((col) => col.name === 'archived_at')) {
-  db.exec('ALTER TABLE rooms ADD COLUMN archived_at TEXT');
-}
 
 const columns = db.prepare('PRAGMA table_info(bookings)').all();
 if (!columns.some((col) => col.name === 'cancelled_at')) {

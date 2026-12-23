@@ -1,13 +1,11 @@
-# Quy ước dự án Đặt phòng họp (`starter-booking-app`)
+# Quy ước màn "Lịch theo phòng"
 
-- **Ngăn xếp:** React 19 + Vite (frontend, cổng `5190`), Node.js HTTP + `node:sqlite` (backend, cổng `5191`).
-- **Lệnh chạy:** `npm run server` và `npm run dev`.
-- **Quy ước giao diện (`src/`):**
-  - Màu chính `--primary`: `#b3121b` (không dùng `#1d4ed8`).
-  - Ngày hiển thị dạng `"Thứ Hai, 14/12"`.
-  - Không dùng `window.confirm()`; mọi thao tác xác nhận (hủy lịch, ngừng dùng phòng) phải hiển thị inline.
-- **Quy ước dữ liệu & API (`server/`):**
-  - Hủy lịch không xóa dòng trong `bookings`, chỉ ghi `cancelled_at`.
-  - Ngừng dùng phòng không xóa dòng trong `rooms`, chỉ ghi `archived_at` (soft archive) qua `PATCH /api/rooms/:id/archive`.
-  - Phòng đã ngừng (`archived_at IS NOT NULL`) không cho phép đặt mới (`POST /api/bookings` trả mã `409`).
-  - Trùng giờ cùng phòng trả mã `409`.
+- Giao diện tiếng Việt; dùng danh sách thẻ (`.booking-card`), nút bo góc `8px` và màu nhấn `#b3121b`.
+- Hiển thị ngày dạng `"Thứ Hai, 14/12"` và giờ dạng `"09:00–10:00"`.
+- Thêm nút điều hướng `"Lịch theo phòng"` trên thanh điều hướng; khi mở, `<h1>` hiện `"Lịch theo phòng"`.
+- Có ô chọn phòng (`<select>`) lấy từ `GET /api/rooms`, mặc định chọn phòng đầu tiên.
+- Chỉ hiển thị lịch chưa hủy của phòng đang chọn, sắp xếp theo ngày tăng dần rồi giờ bắt đầu tăng dần.
+- Mỗi thẻ hiện tên cuộc họp, người đặt và ngày giờ; không hiển thị nút sửa, đổi giờ hay hủy lịch.
+- Khi phòng không có lịch, hiển thị trạng thái rỗng với thông báo `"Phòng này chưa có lịch đặt nào."`.
+- Giữ nguyên chức năng và giao diện của ba màn cũ (`Phòng họp`, `Đặt phòng`, `Lịch của tôi`).
+

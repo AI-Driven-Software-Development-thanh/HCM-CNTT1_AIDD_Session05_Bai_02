@@ -1,62 +1,34 @@
-# Thiết kế & Kiểm chứng Bài 15: Ngừng dùng phòng mà không mất lịch sử
+# Trả lời S05 Bài 07: Quy ước cho màn Lịch theo phòng
 
-## 1. Các câu hỏi bỏ ngỏ đã tự quyết định
+## 1. Lời giao dựng màn (ở hội thoại mới, dựa trên `AGENTS.md`)
 
-1. **Lịch sắp tới / đang hiệu lực của phòng bị ngừng dùng xử lý thế nào?**
-   - *Quyết định:* Giữ nguyên toàn bộ lịch đã đặt trước đó (không tự động hủy ngang để tránh mất lịch hẹn đã chốt của nhân viên; nhân viên vẫn xem và tự hủy được ở `Lịch của tôi`, kế toán vẫn tra cứu đủ cả lịch cũ lẫn lịch đã hủy). Hệ thống chỉ chặn **đặt mới** vào phòng đã ngừng.
-2. **Phòng đã ngừng có hiển thị ở màn "Phòng họp" và "Đặt phòng" không?**
-   - *Quyết định:* Ở màn **Phòng họp**, phòng đã ngừng vẫn hiển thị với nhãn `"Đã ngừng sử dụng"` (làm mờ, bỏ nút `"Đặt phòng này"` và `"Ngừng dùng phòng"`) để mọi người biết phòng đã đóng. Ở màn **Đặt phòng** (`BookingForm`), danh sách `<select>` chỉ nạp các phòng đang hoạt động (`GET /api/rooms`).
-3. **Nếu gọi API ngừng dùng phòng 2 lần hoặc đặt phòng trực tiếp qua API vào phòng đã ngừng thì sao?**
-   - *Quyết định:* `PATCH /api/rooms/:id/archive` lần 2 trả `404` (`Không tìm thấy phòng đang hoạt động`); `POST /api/bookings` vào phòng đã ngừng trả `409` (`Phòng đã ngừng sử dụng, không thể đặt mới`).
-
----
-
-## 2. Thiết kế hệ thống
-
-### Màn hình (`src/`)
-- **`src/Rooms.jsx`:** Tải `/api/rooms?includeArchived=1`. Mỗi phòng đang hoạt động có nút `"Đặt phòng này"` và `"Ngừng dùng phòng"`. Bấm `"Ngừng dùng phòng"` mở khối xác nhận inline (`role="alert"`, không dùng `window.confirm()`) hỏi xác nhận trước khi gọi `PATCH /api/rooms/:id/archive`. Phòng đã ngừng hiện badge `"Đã ngừng sử dụng"`.
-- **`src/BookingForm.jsx`:** Tải `/api/rooms` (chỉ lấy phòng `archived_at IS NULL`), tự động chọn phòng đầu tiên còn hoạt động; nếu không còn phòng nào thì hiển thị thông báo và ẩn form đặt.
-
-### Dữ liệu (`server/db.js`)
-- Thêm cột `archived_at TEXT` vào bảng `rooms` (kèm lệnh `ALTER TABLE rooms ADD COLUMN archived_at TEXT` nếu DB cũ chưa có cột).
-- Không xóa bất kỳ dòng nào trong `rooms` hay `bookings`, nên mọi lịch sử (kể cả dòng có `cancelled_at`) và `JOIN rooms` đều nguyên vẹn.
-
-### API (`server/index.js`)
-- `GET /api/rooms`: Mặc định chỉ trả phòng đang hoạt động (`WHERE archived_at IS NULL`); khi có `?includeArchived=1` thì trả toàn bộ phòng kèm `archivedAt`.
-- `PATCH /api/rooms/:id/archive`: Cập nhật `archived_at = new Date().toISOString()` với điều kiện `id = ? AND archived_at IS NULL`. Trả `200 { ok: true, room }` hoặc `404` nếu phòng không tồn tại / đã ngừng trước đó.
-- `POST /api/bookings`: Kiểm tra `rooms.archived_at` trước khi kiểm tra trùng giờ; trả `404` nếu không có phòng, `409` nếu phòng đã ngừng sử dụng.
-
-### Luồng dữ liệu (Mermaid)
-
-```mermaid
-sequenceDiagram
-  actor U as Người dùng
-  participant UI as Rooms.jsx / BookingForm.jsx
-  participant API as server/index.js
-  participant DB as SQLite (rooms, bookings)
-
-  U->>UI: Bấm "Ngừng dùng phòng"
-  UI-->>U: Hiện xác nhận inline (không dùng confirm())
-  U->>UI: Bấm "Xác nhận ngừng dùng"
-  UI->>API: PATCH /api/rooms/:id/archive
-  API->>DB: UPDATE rooms SET archived_at = NOW WHERE id = ? AND archived_at IS NULL
-  DB-->>API: changes = 1
-  API-->>UI: 200 { ok: true, room }
-  UI-->>U: Cập nhật badge "Đã ngừng sử dụng", ẩn nút đặt
-
-  Note over U,DB: Thử đặt mới vào phòng đã ngừng
-  U->>API: POST /api/bookings { roomId: 2, ... }
-  API->>DB: SELECT id, archived_at FROM rooms WHERE id = 2
-  DB-->>API: archived_at != null
-  API-->>U: 409 { error: "Phòng đã ngừng sử dụng, không thể đặt mới" }
+```text
+Mục tiêu: Dựng màn "Lịch theo phòng" để lễ tân chọn một phòng và xem nhanh các lịch đặt chưa hủy của phòng đó, phục vụ trả lời điện thoại.
+Bối cảnh: Ứng dụng đặt phòng họp React + Vite tại `src/` đã có 3 màn (`Phòng họp`, `Đặt phòng`, `Lịch của tôi`) và API `/api/rooms`, `/api/bookings`. Quy ước đã được ghi trong `AGENTS.md`.
+Ràng buộc: Tuân thủ toàn bộ `AGENTS.md` (giao diện tiếng Việt, thẻ `.booking-card`, ngày `"Thứ Hai, 14/12"`, giờ `"09:00–10:00"`, chỉ xem không có nút sửa/hủy, không làm hỏng 3 màn cũ). Không cài thêm gói npm, không sửa backend `server/`.
+Tiêu chí hoàn thành:
+- Có nút điều hướng `"Lịch theo phòng"` mở ra màn có `<h1>` là `"Lịch theo phòng"` và ô `<select>` chọn phòng (mặc định phòng đầu tiên).
+- Chọn từng phòng (`Phòng Sen`, `Phòng Trúc`, `Phòng Mai`) hiện đúng các lịch chưa hủy xếp theo ngày rồi giờ, có tên cuộc họp, `Người đặt: <tên>`, ngày giờ đúng chuẩn, không có nút sửa hay hủy.
+- Khi phòng không có lịch chưa hủy, hiện trạng thái rỗng `"Phòng này chưa có lịch đặt nào."`.
+- Ba màn cũ (`Phòng họp`, `Đặt phòng`, `Lịch của tôi`) vẫn hoạt động bình thường.
 ```
 
----
+## 2. Bảng đối chiếu từng dòng quy ước trong `AGENTS.md`
 
-## 3. Ba cách phá đã tự nghĩ và kiểm chứng thật
-
-| Cách phá | Lệnh đã chạy | Kết quả thực tế | Kết luận |
+| STT | Quy ước trong `AGENTS.md` | Đạt hay không | Đã bấm gì & thấy gì (bằng chứng) |
 |---|---|---|---|
-| **1. Gọi API trực tiếp đặt lịch vào phòng đã ngừng (`roomId: 2`)** | `curl -s -w "\nHTTP:%{http_code}\n" -X POST http://localhost:5191/api/bookings -H "content-type: application/json" -d '{"roomId":2,"owner":"Nam","title":"Test","date":"2026-12-20","startTime":"09:00","endTime":"10:00"}'` | `{"error":"Phòng đã ngừng sử dụng, không thể đặt mới"}` — **HTTP 409** | Đạt — chặn triệt để ở backend dù bỏ qua UI. |
-| **2. Ngừng dùng cùng một phòng 2 lần liên tiếp** | `curl -s -w "\nHTTP:%{http_code}\n" -X PATCH http://localhost:5191/api/rooms/2/archive` (lần 2) | `{"error":"Không tìm thấy phòng đang hoạt động"}` — **HTTP 404** | Đạt — không ghi đè mốc `archived_at` ban đầu. |
-| **3. Tải lại danh sách phòng & kiểm tra lịch sử đặt phòng trong DB** | `curl -s http://localhost:5191/api/rooms`, `curl -s "http://localhost:5191/api/rooms?includeArchived=1"`, `npm run show:bookings` | `/api/rooms` chỉ còn phòng 1 và 3; `?includeArchived=1` vẫn có phòng 2 kèm `archivedAt`; `show:bookings` còn nguyên 3 dòng lịch (kể cả dòng `room_id: 2` của Hà). | Đạt — trạng thái lưu bền vững sau reload và không mất bất kỳ dòng lịch sử nào. |
+| 1 | Giao diện tiếng Việt; dùng danh sách thẻ (`.booking-card`), nút bo góc `8px` và màu nhấn `#b3121b` | Đạt | Mở `http://localhost:5190`, bấm tab `Lịch theo phòng`: nút active màu `#b3121b`, bo góc `8px`, lịch hiện bằng thẻ `.booking-card` (`evidence/room_schedule_populated.png`). |
+| 2 | Hiển thị ngày dạng `"Thứ Hai, 14/12"` và giờ dạng `"09:00–10:00"` | Đạt | Xem Phòng Sen (`Thứ Hai, 14/12 · 09:00–10:00`), Phòng Trúc (`Thứ Hai, 14/12 · 13:30–14:30`), Phòng Mai (`Thứ Ba, 15/12 · 14:00–15:30`). |
+| 3 | Thêm nút điều hướng `"Lịch theo phòng"` trên thanh điều hướng; khi mở, `<h1>` hiện `"Lịch theo phòng"` | Đạt | Bấm nút `Lịch theo phòng` trên thanh nav đầu trang, tiêu đề `<h1>` đổi thành `Lịch theo phòng`. |
+| 4 | Có ô chọn phòng (`<select>`) lấy từ `GET /api/rooms`, mặc định chọn phòng đầu tiên | Đạt | Mở tab `Lịch theo phòng`, `<select id="room-schedule-select">` có đủ 3 phòng (`Phòng Sen (6 chỗ)`, `Phòng Trúc (10 chỗ)`, `Phòng Mai (20 chỗ)`), mặc định chọn `Phòng Sen (6 chỗ)`. |
+| 5 | Chỉ hiển thị lịch chưa hủy của phòng đang chọn, sắp xếp theo ngày tăng dần rồi giờ bắt đầu tăng dần | Đạt | Vào `Lịch của tôi` bấm `Hủy lịch` -> `Chắc chắn hủy` cho `Họp nhóm tuần` (Phòng Sen), quay lại `Lịch theo phòng` thấy lịch đã hủy biến mất (`evidence/room_schedule_empty.png`). |
+| 6 | Mỗi thẻ hiện tên cuộc họp, người đặt và ngày giờ; không hiển thị nút sửa, đổi giờ hay hủy lịch | Đạt | Kiểm tra cả 3 phòng trên màn `Lịch theo phòng`: mỗi thẻ chỉ có tiêu đề, `Người đặt: ...`, ngày giờ; không có bất kỳ nút `Đổi giờ` hay `Hủy lịch` nào (`evidence/room_schedule_populated.png`). |
+| 7 | Khi phòng không có lịch, hiển thị trạng thái rỗng với thông báo `"Phòng này chưa có lịch đặt nào."` | Đạt | Sau khi hủy lịch của `Phòng Sen`, mở `Lịch theo phòng` chọn `Phòng Sen (6 chỗ)` hiện đúng hộp `.empty-state` với dòng `"Phòng này chưa có lịch đặt nào."` (`evidence/room_schedule_empty.png`). |
+| 8 | Giữ nguyên chức năng và giao diện của ba màn cũ (`Phòng họp`, `Đặt phòng`, `Lịch của tôi`) | Đạt | Bấm lần lượt 3 tab `Phòng họp`, `Đặt phòng`, `Lịch của tôi`: hiển thị đầy đủ, nút `Hủy lịch` + `Chắc chắn hủy` hoạt động bình thường (`evidence/old_rooms.png`, `evidence/old_book.png`, `evidence/old_my_bookings.png`). |
+
+## 3. Kiểm tra lại ba màn cũ
+
+- **Phòng họp:** Hiện đủ 3 phòng (`Phòng Sen`, `Phòng Trúc`, `Phòng Mai`) kèm sức chứa và nút `Đặt phòng này` (`evidence/old_rooms.png`).
+- **Đặt phòng:** Hiện đủ form `Phòng`, `Nội dung`, `Ngày`, `Từ`, `Đến` và nút `Đặt phòng` (`evidence/old_book.png`).
+- **Lịch của tôi:** Hiện đúng lịch của Nam với định dạng `Thứ Hai, 14/12 · 09:00–10:00`, hai nút `Đổi giờ` và `Hủy lịch` (`evidence/old_my_bookings.png`).
+
